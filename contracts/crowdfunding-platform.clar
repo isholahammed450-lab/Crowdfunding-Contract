@@ -158,9 +158,6 @@
       { contributor-list: (list) }
     )
 
-    ;; Create milestones
-    (create-milestones project-id milestone-titles milestone-descriptions milestone-amounts u0)
-
     ;; Increment project counter
     (var-set next-project-id (+ project-id u1))
 
@@ -168,42 +165,33 @@
   )
 )
 
-;; Helper function to create milestones recursively
-(define-private (create-milestones
+;; Add milestone to an existing project (creator only)
+(define-public (add-milestone
   (project-id uint)
-  (titles (list 10 (string-ascii 64)))
-  (descriptions (list 10 (string-ascii 256)))
-  (amounts (list 10 uint))
-  (milestone-id uint))
+  (milestone-id uint)
+  (title (string-ascii 64))
+  (description (string-ascii 256))
+  (amount uint))
 
-  (match (as-list titles)
-    nil true
-    titles-list (match (as-list descriptions)
-      nil false
-      desc-list (match (as-list amounts)
-        nil false
-        amount-list (begin
-          (map-set milestones
-            { project-id: project-id, milestone-id: milestone-id }
-            {
-              title: (unwrap-panic (element-at titles-list u0)),
-              description: (unwrap-panic (element-at desc-list u0)),
-              amount: (unwrap-panic (element-at amount-list u0)),
-              released: false,
-              release-date: none
-            }
-          )
-          (if (> (len titles) u1)
-            (create-milestones
-              project-id
-              (default-to (list) (as-max-len? (slice titles u1 (len titles)) u10))
-              (default-to (list) (as-max-len? (slice descriptions u1 (len descriptions)) u10))
-              (default-to (list) (as-max-len? (slice amounts u1 (len amounts)) u10))
-              (+ milestone-id u1))
-            true)
-        )
-      )
+  (let ((project (unwrap! (get-project project-id) err-not-found)))
+    ;; Validate authorization
+    (asserts! (is-eq tx-sender (get creator project)) err-unauthorized)
+    (asserts! (is-eq (get status project) status-active) err-funding-active)
+    (asserts! (< milestone-id (get milestone-count project)) err-invalid-milestone)
+
+    ;; Create milestone
+    (map-set milestones
+      { project-id: project-id, milestone-id: milestone-id }
+      {
+        title: title,
+        description: description,
+        amount: amount,
+        released: false,
+        release-date: none
+      }
     )
+
+    (ok true)
   )
 )
 
